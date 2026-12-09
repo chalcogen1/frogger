@@ -5,7 +5,7 @@
 
 /**
  * Create array of set length filled with a set value
- * @param {*} length 
+ * @param {Number} length 
  * @param {*} element 
  */
 function createArray (length, value) {
@@ -23,8 +23,8 @@ function createArray (length, value) {
 
 /**
  * interpolate
- * @param {*} a 
- * @param {*} b 
+ * @param {Number} a 
+ * @param {Number} b 
  */
 function lerp (from, to, fac) {
     return from + (to - from) * fac;
@@ -32,9 +32,21 @@ function lerp (from, to, fac) {
 
 
 /**
+ * clamp value
+ * @param {Number} value 
+ * @param {Number} min 
+ * @param {Number} max 
+ * @returns 
+ */
+function clamp (value, min, max) {
+    return Math.max(Math.min(value, max), min);
+}
+
+
+/**
  * 
- * @param {*} value 
- * @param {*} div 
+ * @param {Number} value 
+ * @param {Number} div 
  * @returns 
  */
 function mod (value, div) {

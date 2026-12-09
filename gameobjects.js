@@ -142,13 +142,16 @@ class GameData {
     progress = 0;   // amount of frogs finished, up to 5
     time = 0;
     timeLoss = 0;
+    activeExtras = [];      // which extra enemies are currently active
+    maxActiveExtras = 0;    // max amount of extras that can be active
 
     constructor (level) {
-        this.time = Math.max(16, 45 - level * 5) * 60;
-        this.rank = Math.min(GameData.rankMin + 0.0675 * level, GameData.rankMax);
+        this.rank = Math.min(GameData.rankMin + 0.05 * level, GameData.rankMax);
         this.frog = new ObjFrog(this);
         this.frog.setPos(GameData.spawnPoint.x, GameData.spawnPoint.y);
         this.setLevel(level);
+
+        this.resetTime();
     }
 
 
@@ -273,11 +276,17 @@ class GameData {
     }
 
 
-    #addHawk (speed) {
-        let hawk = this.addObject(new ObjHawk(this));
+    #addHawk (speed, level) {
+        let count = clamp(Math.floor((level - 1) / 3) + 1, 0, 3);
+        let spacing = 3;
 
-        hawk.setY(TILES_Y);
-        hawk.setMotion(0, speed);
+        for (let i = 0; i < count; i++) {
+            let hawk = this.addObject(new ObjHawk(this));
+
+            hawk.setX(Math.floor(Math.random() * TILES_X));
+            hawk.setY(-6 - spacing * i);
+            hawk.setMotion(0, speed);
+        }
     }
 
 
@@ -286,6 +295,8 @@ class GameData {
 
         car.setPos(x, y);
         car.setMotion(speed, 0);
+
+        return car;
     }
 
 
@@ -294,6 +305,8 @@ class GameData {
         
         log.setPos(x, y);
         log.setMotion(speed, 0);
+
+        return log;
     }
 
 
@@ -311,63 +324,51 @@ class GameData {
         const speedMedium = 0.12 * this.rank;
         const speedHigh = 0.24 * this.rank;
 
-        level %= 3;
-
-        switch (level) {
+        switch (level % 3) {
         case 0: {
             let y = 0;
 
             y = 6;
-
             this.#addPlatform(PLAT_LOG_MEDIUM, 0, y, speedLow);
             this.#addPlatform(PLAT_LOG_MEDIUM, 5, y, speedLow);
             this.#addPlatform(PLAT_LOG_MEDIUM, 10, y, speedLow);
 
             y = 7;
-
             this.#addTurtleLine(4, y, 3, -speedMedium);
             this.#addTurtleLine(10, y, 3, -speedMedium);
 
             y = 8;
-
             this.#addTurtleLine(0, y, 4, -speedLow);
             this.#addTurtleLine(8, y, 2, -speedLow);
 
-
             y = 9;
-
             this.#addPlatform(PLAT_LOG_MEDIUM, 0, y, speedMedium);
             this.#addTurtleLine(5, y, 3, speedMedium);
             this.#addPlatform(PLAT_LOG_SHORT, 10, y, speedMedium);
 
             y = 10;
-
             this.#addPlatform(PLAT_LOG_LONG, 0, y, speedLow);
             this.#addTurtleLine(10, y, 3, speedLow);
 
-            y = 12;
 
+            y = 12;
             this.#addCar(CAR_MINIVAN, 0, y, -speedMedium);
             this.#addCar(CAR_MINIVAN, 8, y, -speedMedium);
 
             y = 13;
-
             this.#addCar(CAR_SMALL, 0, y, -speedLow);
             this.#addCar(CAR_SMALL, 5, y, -speedLow);
             this.#addCar(CAR_SMALL, 10, y, -speedLow);
 
             y = 14;
-
             this.#addCar(CAR_SMALL, 0, y, speedLow);
             this.#addCar(CAR_SMALL, 2, y, speedLow);
             this.#addCar(CAR_SMALL, 10, y, speedLow);
 
             y = 15;
-
             this.#addCar(CAR_MINIVAN, 0, y, speedMedium);
 
             y = 16;
-
             this.#addCar(CAR_SMALL, 0, y, -speedLow);
             this.#addCar(CAR_SMALL, 3, y, -speedLow);
             this.#addCar(CAR_SMALL, 6, y, -speedLow);
@@ -480,7 +481,19 @@ class GameData {
         }
         }
 
-        this.#addHawk(speedHigh);
+        this.#addHawk(speedHigh, level);
+
+        
+        let extras = [];
+        
+        if (level >= 2) {
+            extras.push(OBJ_HAWK);
+        }
+        
+        extras.length = 3;
+
+        this.maxActiveExtras = Math.floor(level / 5) + 1;
+        this.activeExtras = extras;
     }
 }
 
@@ -507,15 +520,22 @@ class Obj {
 
 
     /**
+     * run this method when object wraps around screen
+     */
+    _onLoop () { }
+
+
+    /**
      * set position to coordinate
-     * @param {*} x 
-     * @param {*} y 
+     * @param {Number} x 
+     * @param {Number} y 
      */
     setPos (x, y) {
         // screen wraparound
         //
         if (this.wrapAroundEnabled && (x < 0.0 || x >= TILES_X)) {
             x = mod(x, TILES_X);
+            this._onLoop();
         }
 
         this._pos = new Vector2(x, y);
@@ -524,6 +544,8 @@ class Obj {
 
     /**
      * move object by amount
+     * @param {Number} x 
+     * @param {Number} y 
      */
     addPos (x, y) {
         this.setPos(this._pos.x + x, this._pos.y + y);
@@ -541,7 +563,7 @@ class Obj {
 
     /**
      * set X position only
-     * @param {*} x 
+     * @param {Number} x 
      */
     setX (x) {
         this.setPos(x, this._pos.y);
@@ -550,6 +572,7 @@ class Obj {
 
     /**
      * set Y position only
+     * @param {Number} y
      */
     setY (y) {
         this.setPos(this._pos.x, y);
@@ -682,6 +705,24 @@ class Obj {
     }
 
 
+    #manageExObject () {
+        const type = this.objType;
+        const extras = this.parentState.activeExtras;
+
+        // these objects do not count as extras
+        //
+        if (type === OBJ_CAR || type === OBJ_PLATFORM || type === OBJ_FROG || extras.length === 0) {
+            return;
+        }
+
+
+        // make object active if its objType is included in the list of extras
+        //
+        this.visible = extras.includes(this.objType);
+
+    }
+
+
     update () {
         // update motion
         //
@@ -693,10 +734,13 @@ class Obj {
         //
         const frog = this.parentState.frog;
 
-        if (this.collisionEnabled && Obj.isCollision(this, frog)) {
+        if (this.collisionEnabled && this.visible && Obj.isCollision(this, frog)) {
             this.onCollide(frog);
         }
 
+        // manage exs
+        //
+        this.#manageExObject();
 
         // update time
         //
@@ -809,20 +853,24 @@ class ObjCar extends Obj {
 
 class ObjPlatform extends Obj {
     platformType = 0;
+    canTurnIntoCroc = true;
+    turnIntoCroc = true;
 
-    constructor (parentState, logType) {
+    constructor (parentState, platformType) {
         super(parentState);
 
         this.collisionEnabled = true;
         this.objType = OBJ_PLATFORM;
         this.setImage(IMG_OBJECTS);
-        this.setPlatformType(logType);
+        this.setPlatformType(platformType);
     }
 
-    setPlatformType (logType) {
-        this.platformType = logType;
+    
+    setPlatformType (platformType) {
+        this.platformType = platformType;
+        this.turnIntoCroc = false;
 
-        switch (logType) {
+        switch (platformType) {
         case PLAT_LOG_LONG:
             this.setSourceRect(0, 224, 128, 32);
             this.setCollision(1.75, 0.45);
@@ -847,11 +895,19 @@ class ObjPlatform extends Obj {
             this.setSourceRect(96, 192, 32, 32);
             this.setCollision(0.35, 0.45);
             break;
+
+        case PLAT_CROC:
+            this.mirroringEnabled = true;
+            this.setCollision(1.25, 0.45);
+            this.setSourceRect(64, 128, 96, 32);
+            break;
         }
     }
 
 
     update () {
+        // flipping turtles task
+        //
         if (this.platformType === PLAT_TURT_FLIPPING) {
             let time = this.time % 150;
 
@@ -869,21 +925,41 @@ class ObjPlatform extends Obj {
     }
 
 
+    _onLoop () {
+        // chance to turn into crocodile
+        //
+        if (!this.turnIntoCroc && this.canTurnIntoCroc && this.platformType === PLAT_LOG_MEDIUM) {
+            this.turnIntoCroc = true;
+        } 
+        else if (this.turnIntoCroc) {
+            this.setPlatformType(PLAT_CROC);
+        }
+        else if (this.platformType === PLAT_CROC) {
+            this.turnIntoCroc = true;
+            this.setPlatformType(PLAT_LOG_MEDIUM);
+        }
+    }
+
+
     onCollide (obj) {
-        obj.addPos(this._motion.x, this._motion.y);
-
-        if (this.visible && obj.objType === OBJ_FROG) {
-            obj.travelingOn = this;
-
-            // check if the player was pulled out of bounds by this object
-            //
-            const margin = 0.5;
-
-            if (obj.getX() < -margin || obj.getX() > TILES_X - obj.rectSource.width / TILESIZE + margin) {
-                obj.die();
+        if (this.platformType === PLAT_CROC_JAWS && obj.objType === OBJ_FROG) {
+            obj.die();
+        }
+        else {
+            obj.addPos(this._motion.x, this._motion.y);
+            
+            if (this.visible && obj.objType === OBJ_FROG) {
+                obj.travelingOn = this;
+                
+                // check if the player was pulled out of bounds by this object
+                //
+                const margin = 0.5;
+                
+                if (obj.getX() < -margin || obj.getX() > TILES_X - obj.rectSource.width / TILESIZE + margin) {
+                    obj.die();
+                }
             }
         }
-
     }
 }
 
@@ -949,7 +1025,7 @@ class ObjHawk extends Obj {
             this.#respawn();
         }
 
-        if (this.getY() < 0 || this.getY() > TILES_Y) {
+        if ((this.getY() < 0 && this._motion.y < 0) || (this.getY() > TILES_Y && this._motion.y > 0)) {
             this.outOfBoundsTime++;
         }
 
