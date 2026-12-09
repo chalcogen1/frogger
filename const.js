@@ -18,6 +18,7 @@ const OBJ_NULL = 0;
 const OBJ_FROG = 1;
 const OBJ_CAR = 2;
 const OBJ_PLATFORM = 3;
+const OBJ_HAWK = 4;
 
 const CAR_MINIVAN = 1;
 const CAR_SPORTS = 2;

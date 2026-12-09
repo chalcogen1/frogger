@@ -375,7 +375,7 @@ function renderTiles (tile, x, y, countX, countY) {
  * @param {Obj} obj 
  */
 function renderObj (obj) {
-    const flip = obj.hasFlipSprite && obj.getMotion().x < 0.0;   // objects going to the left should have flipped sprites
+    const flip = obj.mirroringEnabled && obj.getMotion().x < 0.0;   // objects going to the left should have flipped sprites
     const offset = obj.getVisualOffset();
 
 

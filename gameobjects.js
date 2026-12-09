@@ -273,6 +273,14 @@ class GameData {
     }
 
 
+    #addHawk (speed) {
+        let hawk = this.addObject(new ObjHawk(this));
+
+        hawk.setY(TILES_Y);
+        hawk.setMotion(0, speed);
+    }
+
+
     #addCar (carType, x, y, speed) {
         let car = this.addObject(new ObjCar(this, carType));
 
@@ -471,6 +479,8 @@ class GameData {
             break;
         }
         }
+
+        this.#addHawk(speedHigh);
     }
 }
 
@@ -485,7 +495,7 @@ class Obj {
     collision = new Vector2(0, 0);
     objType = OBJ_NULL;
     time = 0;
-    hasFlipSprite = false;          
+    mirroringEnabled = false;          
     collisionEnabled = false;
     wrapAroundEnabled = true;
     visible = true;
@@ -742,7 +752,7 @@ class ObjCar extends Obj {
     constructor (parentState, carType) {
         super(parentState);
 
-        this.hasFlipSprite = true;
+        this.mirroringEnabled = true;
         this.collisionEnabled = true;
         this.objType = OBJ_CAR;
         this.setImage(IMG_OBJECTS);
@@ -798,7 +808,7 @@ class ObjCar extends Obj {
 
 
 class ObjPlatform extends Obj {
-    logType = 0;
+    platformType = 0;
 
     constructor (parentState, logType) {
         super(parentState);
@@ -806,11 +816,11 @@ class ObjPlatform extends Obj {
         this.collisionEnabled = true;
         this.objType = OBJ_PLATFORM;
         this.setImage(IMG_OBJECTS);
-        this.setLogType(logType);
+        this.setPlatformType(logType);
     }
 
-    setLogType (logType) {
-        this.logType = logType;
+    setPlatformType (logType) {
+        this.platformType = logType;
 
         switch (logType) {
         case PLAT_LOG_LONG:
@@ -842,7 +852,7 @@ class ObjPlatform extends Obj {
 
 
     update () {
-        if (this.logType === PLAT_TURT_FLIPPING) {
+        if (this.platformType === PLAT_TURT_FLIPPING) {
             let time = this.time % 150;
 
             if (time < 60) {
@@ -878,6 +888,83 @@ class ObjPlatform extends Obj {
 }
 
 
+class ObjHawk extends Obj {
+    outOfBoundsTime = 0;
+
+    constructor (parentState) {
+        super(parentState);
+
+        this.objType = OBJ_HAWK;
+        this.img = IMG_OBJECTS;
+        this.wrapAroundEnabled = false;
+        this.collisionEnabled = true;
+        this.setSourceRect(128, 224, 64, 32);
+        this.setCollision(0.9, 0.1);
+    }
+
+
+    /**
+     * respawn at new position
+     */
+    #respawn () {
+        const frog = this.parentState.frog;
+        const playerOffsetMax = 2;  // max spawning distance from player
+        
+        const minX = Math.max(0, frog.getX() - playerOffsetMax - 1);
+        const maxX = Math.min(TILES_X, this.parentState.frog.getX() + playerOffsetMax);
+
+        let motion = structuredClone(this._motion);
+        let x = minX + Math.random() * (maxX - minX);
+        let y = 0;
+        
+        x = Math.round(x);  // align
+
+        // spawn from above if player is on lower half of screen
+        //
+        if (frog.getY() >= TILES_Y / 2) {
+            y = -1;
+            motion.y = copySign(1, motion.y);
+
+            this.rectSource.x = 128;    // sprite facing down
+        }
+        // spawn from below if player is over halfway up
+        //
+        else {
+            y = TILES_Y;
+            motion.y = copySign(-1, motion.y);
+
+            this.rectSource.x = 192;    // sprite facing up
+        }
+
+        this.setPos(x, y);  
+        this._motion = motion;
+        this.outOfBoundsTime = 0;
+    }
+
+
+    update () {
+        const respawnRate = 180;
+
+        if (this.outOfBoundsTime > respawnRate) {
+            this.#respawn();
+        }
+
+        if (this.getY() < 0 || this.getY() > TILES_Y) {
+            this.outOfBoundsTime++;
+        }
+
+        super.update();
+    }
+
+
+    onCollide (obj) {
+        if (obj.objType === OBJ_FROG) {
+            obj.die();
+        }
+    }
+}
+
+
 class ObjFrog extends Obj {
     static spriteRectUp = new Rectangle(0, 0, 32, 32);
     static spriteRectLeft = new Rectangle(32, 0, 32, 32);
@@ -885,7 +972,7 @@ class ObjFrog extends Obj {
     static spriteRectDown = new Rectangle(96, 0, 32, 32);
 
     static respawnTime = 60;
-    static leapDuration = 10;
+    static leapDuration = 8;
 
     #leapTime = 0;
     #leapFrom = new Vector2(0, 0);
@@ -922,7 +1009,6 @@ class ObjFrog extends Obj {
         //
         if (this.isRespawning()) {
             this.#respawning--;
-            return;
         }
 
 
@@ -1094,7 +1180,9 @@ class ObjFrog extends Obj {
 
 
     die () {
-        this.#killed = true;
+        if (!this.isRespawning()) {
+            this.#killed = true;
+        }
     }
 
 

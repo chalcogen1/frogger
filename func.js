@@ -42,3 +42,18 @@ function mod (value, div) {
 
     return (r < 0) ? r + div : r;
 }
+
+
+/**
+ * copy sign to a value
+ * @param {Number} sign 
+ * @param {Number} value 
+ */
+function copySign (sign, value) {
+    if (sign < 0) {
+        return (value < 0) ? value : -value;
+    }
+    else {
+        return (value < 0) ? -value : value;
+    }
+}
