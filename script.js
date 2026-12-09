@@ -378,6 +378,11 @@ function renderObj (obj) {
     const flip = obj.hasFlipSprite && obj.getMotion().x < 0.0;   // objects going to the left should have flipped sprites
     const offset = obj.getVisualOffset();
 
+
+    if (!obj.visible) {
+        return;
+    }
+
     let rect = obj.rectSource;
     let x = (obj.getX() + offset.x) * TILESIZE;
     let y = (obj.getY() + offset.y) * TILESIZE;

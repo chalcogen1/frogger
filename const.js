@@ -28,6 +28,7 @@ const PLAT_LOG_LONG = 1;
 const PLAT_LOG_MEDIUM = 2;
 const PLAT_LOG_SHORT = 3;
 const PLAT_TURT = 4;
+const PLAT_TURT_FLIPPING = 5;
 
 const STATE_TITLE = 0;
 const STATE_GAME = 1;

@@ -289,9 +289,11 @@ class GameData {
     }
 
 
-    #addTurtleLine (x, y, count, speed) {
+    #addTurtleLine (x, y, count, speed, flips = false) {
+        const type = (flips) ? PLAT_TURT_FLIPPING : PLAT_TURT;
+
         for (let i = 0; i < count; i++) {
-            this.#addPlatform(PLAT_TURT, x + i, y, speed);
+            this.#addPlatform(type, x + i, y, speed);
         }
     }
 
@@ -372,7 +374,7 @@ class GameData {
             this.#addPlatform(PLAT_LOG_LONG, 8, y, speedMedium);
 
             y = 7;
-            this.#addTurtleLine(5, y, 3, -speedLow);
+            this.#addTurtleLine(5, y, 3, -speedLow, true);
             this.#addTurtleLine(12, y, 3, -speedLow);
 
             y = 8;
@@ -381,8 +383,8 @@ class GameData {
 
             y = 9;
             this.#addTurtleLine(0, y, 2, -speedMedium);
-            this.#addTurtleLine(5, y, 2, -speedMedium);
-            this.#addTurtleLine(10, y, 2, -speedMedium);
+            this.#addTurtleLine(5, y, 2, -speedMedium, true);
+            this.#addTurtleLine(10, y, 2, -speedMedium, true);
 
             y = 10;
             this.#addPlatform(PLAT_LOG_LONG, 0, y, speedMedium);
@@ -422,7 +424,7 @@ class GameData {
             y = 6;
             this.#addTurtleLine(1, y, 2, speedMedium);
             this.#addTurtleLine(6, y, 2, speedMedium);
-            this.#addTurtleLine(11, y, 2, speedMedium);
+            this.#addTurtleLine(11, y, 2, speedMedium, true);
 
             y = 7;
             this.#addPlatform(PLAT_LOG_LONG, 2, y, -speedLow);
@@ -430,9 +432,9 @@ class GameData {
 
             y = 8;
             this.#addTurtleLine(0, y, 2, speedLow);
-            this.#addTurtleLine(4, y, 2, speedLow);
+            this.#addTurtleLine(4, y, 2, speedLow, true);
             this.#addTurtleLine(8, y, 2, speedLow);
-            this.#addTurtleLine(12, y, 2, speedLow);
+            this.#addTurtleLine(12, y, 2, speedLow, true);
 
             y = 9;
             this.#addPlatform(PLAT_LOG_MEDIUM, 0, y, -speedHigh);
@@ -486,6 +488,7 @@ class Obj {
     hasFlipSprite = false;          
     collisionEnabled = false;
     wrapAroundEnabled = true;
+    visible = true;
 
 
     constructor (parentState) {
@@ -829,15 +832,37 @@ class ObjPlatform extends Obj {
             this.setSourceRect(96, 192, 32, 32);
             this.setCollision(0.35, 0.45);
             break;
+        
+        case PLAT_TURT_FLIPPING:
+            this.setSourceRect(96, 192, 32, 32);
+            this.setCollision(0.35, 0.45);
+            break;
+        }
+    }
+
+
+    update () {
+        if (this.logType === PLAT_TURT_FLIPPING) {
+            let time = this.time % 150;
+
+            if (time < 60) {
+                this.rectSource.x = 96;
+            }
+            else {
+                this.rectSource.x = 128;
+            }
+
+            this.visible = !(time >= 90 && time < 120);
         }
 
+        super.update();
     }
 
 
     onCollide (obj) {
         obj.addPos(this._motion.x, this._motion.y);
 
-        if (obj.objType === OBJ_FROG) {
+        if (this.visible && obj.objType === OBJ_FROG) {
             obj.travelingOn = this;
 
             // check if the player was pulled out of bounds by this object
