@@ -375,7 +375,7 @@ function renderTiles (tile, x, y, countX, countY) {
  * @param {Obj} obj 
  */
 function renderObj (obj) {
-    const flip = obj.mirroringEnabled && obj.getMotion().x < 0.0;   // objects going to the left should have flipped sprites
+    const flip = obj.getMotion().x < 0.0;   // objects going to the left should have flipped sprites
     const offset = obj.getVisualOffset();
 
 
@@ -389,7 +389,7 @@ function renderObj (obj) {
     let scale = new Vector2(1, 1);
 
 
-    if (flip) {
+    if (obj.mirroringEnabled && flip) {
         rect = rect.translate(rect.width, 0);
     }
 
@@ -399,6 +399,16 @@ function renderObj (obj) {
     // draw screen wraparound leftside
     //
     if (obj.wrapAroundEnabled) {
+        // special scenario for when a log is supposed to turn into a crocodile on next loop
+        //
+        if (obj.objType === OBJ_PLATFORM && obj.turnIntoCroc) {
+            rect = new Rectangle(64 + 96 * flip, 128, 96, 32);
+        }
+        else if (obj.objType === OBJ_PLATFORM && obj.platformType === PLAT_CROC) {
+            rect = new Rectangle(0, 192, 96, 32);
+        }
+
+
         if (x < 0.0) {
             x = mod(x, GAMEW - rect.width);
             

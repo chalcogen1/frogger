@@ -263,6 +263,15 @@ class GameData {
 
 
     /**
+     * 
+     * @returns true if any platforms are or will turn into a crocodile on their next loop, otherwise false
+     */
+    containsHiddenCrocs () {
+        return this.objects.findIndex((obj) => obj.objType === OBJ_PLATFORM && (obj.turnIntoCroc || obj.platformType === PLAT_CROC)) !== -1;
+    }
+
+
+    /**
      * frog has been delivered
      */
     frogUp () {
@@ -301,12 +310,12 @@ class GameData {
 
 
     #addPlatform (platformType, x, y, speed) {
-        let log = this.addObject(new ObjPlatform(this, platformType));
-        
-        log.setPos(x, y);
-        log.setMotion(speed, 0);
+        let platform = this.addObject(new ObjPlatform(this, platformType));
 
-        return log;
+        platform.setPos(x, y);
+        platform.setMotion(speed, 0);
+
+        return platform;
     }
 
 
@@ -320,6 +329,20 @@ class GameData {
 
 
     spawnObjects (level) {
+        let extras = [];
+        
+        if (level >= 1) {
+            extras.push(OBJ_CROC);
+        }
+        if (level >= 3) {
+            extras.push(OBJ_HAWK);
+        }
+        
+        extras.length = 3;
+
+        this.maxActiveExtras = Math.floor(level / 5) + 1;
+        this.activeExtras = extras;
+
         const speedLow = 0.09 * this.rank;
         const speedMedium = 0.12 * this.rank;
         const speedHigh = 0.24 * this.rank;
@@ -336,6 +359,7 @@ class GameData {
             y = 7;
             this.#addTurtleLine(4, y, 3, -speedMedium);
             this.#addTurtleLine(10, y, 3, -speedMedium);
+            this.#addTurtleLine(15, y, 2, -speedMedium);
 
             y = 8;
             this.#addTurtleLine(0, y, 4, -speedLow);
@@ -481,19 +505,29 @@ class GameData {
         }
         }
 
-        this.#addHawk(speedHigh, level);
-
-        
-        let extras = [];
-        
-        if (level >= 2) {
-            extras.push(OBJ_HAWK);
+        if (extras.includes(OBJ_HAWK)) {
+            this.#addHawk(speedHigh, level);
         }
         
-        extras.length = 3;
+        if (extras.includes(OBJ_CROC)) {
+            this.addObject(new ObjCroc(this));
+        }
+    }
+}
 
-        this.maxActiveExtras = Math.floor(level / 5) + 1;
-        this.activeExtras = extras;
+
+class Collision {
+    size = new Vector2(0, 0);
+    offset = new Vector2(0, 0);
+
+    constructor (size, offset) {
+        this.size.x = size.x;
+        this.size.y = size.y;
+
+        if (offset !== null) {
+            this.offset.x = offset.x;
+            this.offset.y = offset.y;
+        }
     }
 }
 
@@ -505,7 +539,7 @@ class Obj {
     img = null;
     parentState = null;
     rectSource = new Rectangle(0, 0, 0, 0);
-    collision = new Vector2(0, 0);
+    collision = new Collision(Vector2.zero, Vector2.zero);
     objType = OBJ_NULL;
     time = 0;
     mirroringEnabled = false;          
@@ -611,8 +645,8 @@ class Obj {
      * @param {Number} halfWidth half of width 
      * @param {Number} halfHeight half of height
      */
-    setCollision (halfWidth, halfHeight) {
-        this.collision = new Vector2(halfWidth, halfHeight);
+    setCollision (halfWidth, halfHeight, offsetX = 0, offsetY = 0) {
+        this.collision = new Collision(new Vector2(halfWidth, halfHeight), new Vector2(offsetX, offsetY));
     }
 
 
@@ -669,10 +703,13 @@ class Obj {
         const centerX = this._pos.x + this.rectSource.width / TILESIZE * 0.5;
         const centerY = this._pos.y + this.rectSource.height / TILESIZE * 0.5;
 
-        const sizeX = this.collision.x;
-        const sizeY = this.collision.y;
+        const sizeX = this.collision.size.x;
+        const sizeY = this.collision.size.y;
+        
+        const offsetX = this.collision.offset.x * ((this.mirroringEnabled && this._motion.x < 0) ? -1 : 1); 
+        const offsetY = this.collision.offset.y; 
 
-        return new Rectangle(centerX - sizeX, centerY - sizeY, sizeX * 2, sizeY * 2);
+        return new Rectangle(centerX - sizeX + offsetX, centerY - sizeY + offsetY, sizeX * 2, sizeY * 2);
     }
 
 
@@ -718,7 +755,7 @@ class Obj {
 
         // make object active if its objType is included in the list of extras
         //
-        this.visible = extras.includes(this.objType);
+        // this.visible = extras.includes(this.objType);
 
     }
 
@@ -766,8 +803,8 @@ class Obj {
         let rect2A = obj2.getCollisionRect();
         let rect2B = rect2A.translate(-TILES_X, 0);
 
-        const isObj1Wrapping = obj1.wrapAroundEnabled && (obj1._pos.x > TILES_X - obj1.rectSource.width / TILESIZE);
-        const isObj2Wrapping = obj2.wrapAroundEnabled && (obj2._pos.x > TILES_X - obj2.rectSource.width / TILESIZE);
+        const isObj1Wrapping = obj1.wrapAroundEnabled && (obj1.objType !== OBJ_PLATFORM || !obj1.turnIntoCroc || obj1.getProgress() < 0.5) && (obj1._pos.x > TILES_X - obj1.rectSource.width / TILESIZE);
+        const isObj2Wrapping = obj2.wrapAroundEnabled && (obj2.objType !== OBJ_PLATFORM || !obj2.turnIntoCroc || obj2.getProgress() < 0.5) && (obj2._pos.x > TILES_X - obj2.rectSource.width / TILESIZE);
 
         // check if these rectangles intersect
         //
@@ -851,10 +888,96 @@ class ObjCar extends Obj {
 }
 
 
+class ObjCroc extends Obj {
+    static rectPeek = new Rectangle(0, 128, 32, 32);
+    static rectFull = new Rectangle(32, 128, 32, 32);
+
+    phase = -1;
+
+
+    constructor (parentState) {
+        super(parentState);
+
+        this.collisionEnabled = true;
+        this.objType = OBJ_CROC;
+        this.setCollision(0.45, 0.45);
+        this.setImage(IMG_OBJECTS);
+        this.visible = false;
+    }
+
+
+    #respawn () {
+        this.phase = 0;
+        this.visible = true;
+        this.rectSource = structuredClone(ObjCroc.rectPeek);
+        this.collision.offset.x = -1;
+
+        // pick one of the five finishes to spawn at
+        //
+        const levelData = this.parentState.levelData;
+        const first = new Vector2(1, 5);
+        const rand = Math.floor(Math.random() * 5);
+
+        for (let i = 0; i < 5; i++) {
+            const x = first.x + rand * 3;
+
+            // check if randomly selected tile is free
+            //
+            if (levelData.getTileIdAtPos(x, first.y) !== Tile.frog.id) {
+                this.setPos(x, first.y);
+                break;
+            }
+            // else shift over by 1 and try again
+            //
+            else {
+                rand = mod(rand + 1, 5);
+            }
+        }
+    }
+
+
+    update () {
+        const appearRate = 9 * REFRESHRATE;
+
+        if (this.time % appearRate === appearRate - 1 && this.parentState.progress < 5) {
+            this.#respawn();
+        }
+        
+        if (this.phase >= 0) {
+            this.phase++;
+
+            if (this.phase === 30) {
+                this.rectSource = structuredClone(ObjCroc.rectFull);
+                this.collision.offset.x = 0;
+            }
+            else if (this.phase === 110) {
+                this.rectSource = structuredClone(ObjCroc.rectPeek);
+            }
+            else if (this.phase === 120) {
+                this.collision.offset.x = -1;
+            }
+            else if (this.phase >= 130) {
+                this.visible = false;
+                this.phase = -1;
+            }
+        }
+
+        super.update();
+    }
+
+
+    onCollide (obj) {
+        if (obj.objType === OBJ_FROG) {
+            obj.die();
+        }
+    }
+}
+
+
 class ObjPlatform extends Obj {
     platformType = 0;
     canTurnIntoCroc = true;
-    turnIntoCroc = true;
+    turnIntoCroc = false;
 
     constructor (parentState, platformType) {
         super(parentState);
@@ -868,7 +991,7 @@ class ObjPlatform extends Obj {
     
     setPlatformType (platformType) {
         this.platformType = platformType;
-        this.turnIntoCroc = false;
+        this.mirroringEnabled = false;
 
         switch (platformType) {
         case PLAT_LOG_LONG:
@@ -877,6 +1000,7 @@ class ObjPlatform extends Obj {
             break;
 
         case PLAT_LOG_MEDIUM:
+            this.canTurnIntoCroc = this.parentState.activeExtras.includes(OBJ_CROC);
             this.setSourceRect(0, 192, 96, 32);
             this.setCollision(1.25, 0.45);
             break;
@@ -897,8 +1021,9 @@ class ObjPlatform extends Obj {
             break;
 
         case PLAT_CROC:
+            this.canTurnIntoCroc = false;
             this.mirroringEnabled = true;
-            this.setCollision(1.25, 0.45);
+            this.setCollision(0.75, 0.45, -0.5, 0);
             this.setSourceRect(64, 128, 96, 32);
             break;
         }
@@ -925,18 +1050,36 @@ class ObjPlatform extends Obj {
     }
 
 
+    getProgress () {
+        if (this._motion.x < 0) {
+            return 1.0 - this.getX() / TILES_X;
+        }
+        else {
+            return this.getX() / TILES_X;
+        }
+    }
+
     _onLoop () {
         // chance to turn into crocodile
         //
         if (!this.turnIntoCroc && this.canTurnIntoCroc && this.platformType === PLAT_LOG_MEDIUM) {
-            this.turnIntoCroc = true;
+            const available = !this.parentState.containsHiddenCrocs();
+
+            console.log(`turn croc 1 ${available}`);
+
+            this.turnIntoCroc = available;
         } 
         else if (this.turnIntoCroc) {
+            console.log("turn croc 2");
+
             this.setPlatformType(PLAT_CROC);
+            this.turnIntoCroc = false;
         }
         else if (this.platformType === PLAT_CROC) {
-            this.turnIntoCroc = true;
+            console.log("turn log");
+
             this.setPlatformType(PLAT_LOG_MEDIUM);
+            this.turnIntoCroc = true;
         }
     }
 
@@ -1090,6 +1233,8 @@ class ObjFrog extends Obj {
 
         // wobble
         //
+        const minOffset = 0.128;
+
         if (!this.isJumping()) {
             const rate = 48;
             const time = (this.time / rate) % 2;
@@ -1103,12 +1248,12 @@ class ObjFrog extends Obj {
             }
 
 
-            this._visualOffset.y = bumpHeight;
+            this._visualOffset.y = bumpHeight - minOffset;
         }
         else {
             const snap = 0.0675;
             const jumpHeight = lerp(0.0, 0.25, this.#leapTime / ObjFrog.leapDuration);
-            this._visualOffset.y = -Math.round(jumpHeight / jumpHeight) * jumpHeight;
+            this._visualOffset.y = -Math.round(jumpHeight / jumpHeight) * jumpHeight - minOffset;
         }
 
 
